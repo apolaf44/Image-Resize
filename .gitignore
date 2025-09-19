@@ -56,3 +56,5 @@ react-app/.turbo/
 # SO
 .DS_Store
 Thumbs.db
+.env
+.env
