@@ -21,3 +21,4 @@ En **POST /image/jobs/upload_zip**:
 La respuesta incluye `download_zip` para bajar el ZIP de outputs.
 "# Image-Resize-Minimal" 
 "# Image-Resize-Minimal-2.1" 
+"# Image-Resize" 
