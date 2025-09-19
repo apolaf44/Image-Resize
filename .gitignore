@@ -1,0 +1,25 @@
+# entornos
+.venv/
+venv/
+
+# cachés python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# salidas/artefactos
+runs/
+outputs/
+*.zip
+*.rar
+*.bin
+*.log
+
+# IDE
+.vscode/
+.idea/
+
+# SO
+.DS_Store
+Thumbs.db
