@@ -20,3 +20,4 @@ En **POST /image/jobs/upload_zip**:
 - `files`: subí 1 ZIP con imágenes o varias sueltas
 La respuesta incluye `download_zip` para bajar el ZIP de outputs.
 "# Image-Resize-Minimal" 
+"# Image-Resize-Minimal-2.1" 
