@@ -1,14 +1,18 @@
 # app/main.py — UI + ZIP + logs y errores visibles (422 incluido)
 import io
 import zipfile
+import json
 from typing import List
 from fastapi import FastAPI, File, UploadFile, Form, Request
 from fastapi.responses import HTMLResponse, StreamingResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from starlette.middleware.base import BaseHTTPMiddleware
+import cv2
+import numpy as np
 
 from .jobs import outpaint, minimal_canvas_for_ratio
+from .smart_crop import Target, smart_crops_for_image, build_zip
 
 app = FastAPI(title="Outpainting UI • PRO")
 
@@ -602,3 +606,55 @@ async def outpaint_image(
         error_trace = traceback.format_exc()
         print(f"[ERROR] Full traceback:\n{error_trace}")
         return JSONResponse(status_code=500, content={"detail": f"Outpaint error: {str(e)}", "traceback": error_trace})
+
+
+@app.post("/smart-crop")
+async def smart_crop(
+    images: List[UploadFile] = File(..., description="1..N imágenes"),
+    ratios: str = Form(..., description='JSON list, e.g. ["9:16","4:5","1:1"]'),
+    keep_text_zone: bool = Form(False),
+    text_zone_key: str = Form(None),
+):
+    try:
+        print(f"[API] /smart-crop -> start | {len(images)} images | ratios={ratios} | text_zone={keep_text_zone}")
+
+        ratio_list = json.loads(ratios)
+        targets = [Target(ratio=r, keep_text_zone=keep_text_zone, text_zone_key=text_zone_key) for r in ratio_list]
+
+        out_files: List[Tuple[str, bytes]] = []
+        summary = []
+
+        for idx, uf in enumerate(images, 1):
+            print(f"[API] processing image {idx}: {uf.filename}")
+            data = await uf.read()
+            arr = np.frombuffer(data, np.uint8)
+            img = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+            if img is None:
+                return JSONResponse({"detail": f"Invalid image {uf.filename}"}, status_code=400)
+
+            crops = smart_crops_for_image(img, targets)
+            base = uf.filename.rsplit(".", 1)[0] if uf.filename else f"image_{idx}"
+
+            for (r, crop, meta) in crops:
+                ok, buf = cv2.imencode(".jpg", crop, [int(cv2.IMWRITE_JPEG_QUALITY), 92])
+                if not ok:
+                    continue
+                name = f"{base}__{r.replace(':','x')}.jpg"
+                out_files.append((name, buf.tobytes()))
+                meta["file"] = name
+                meta["source"] = uf.filename
+                summary.append(meta)
+
+        zip_bytes = build_zip(out_files)
+        print(f"[API] /smart-crop -> done | {len(out_files)} files in ZIP ({len(zip_bytes)} bytes)")
+
+        headers = {
+            "Content-Disposition": 'attachment; filename="smart_crops.zip"',
+            "X-Meta": json.dumps({"items": len(out_files), "summary": summary}, ensure_ascii=False),
+        }
+        return StreamingResponse(io.BytesIO(zip_bytes), media_type="application/zip", headers=headers)
+    except Exception as e:
+        import traceback
+        error_trace = traceback.format_exc()
+        print(f"[ERROR] Smart crop error: {error_trace}")
+        return JSONResponse({"detail": f"smart-crop error: {e}"}, status_code=500)
